@@ -1,30 +1,42 @@
-import { ScrollView, Text, View, RefreshControl, ActivityIndicator } from "react-native";
+import { ScrollView, Text, View, RefreshControl, ActivityIndicator, Pressable } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ScreenContainer } from "@/components/screen-container";
-import { PrayerCard } from "@/components/prayer-card";
-import { NextPrayerCountdown } from "@/components/next-prayer-countdown";
-import { getPrayerTimes } from "@/lib/prayer-api";
-import { getPrayerTimingsList, getNextPrayer, getCurrentPrayer } from "@/lib/prayer-utils";
-import type { PrayerData } from "@/types/prayer";
 import { useColors } from "@/hooks/use-colors";
-import { usePrayerNotifications } from "@/hooks/use-prayer-notifications";
+
+interface PrayerTime {
+  name: string;
+  nameAr: string;
+  time: string;
+}
 
 export default function HomeScreen() {
   const colors = useColors();
-  const [prayerData, setPrayerData] = useState<PrayerData | null>(null);
+  const [prayers, setPrayers] = useState<PrayerTime[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [date, setDate] = useState("");
 
   const loadPrayerTimes = useCallback(async () => {
     try {
-      setError(null);
-      const data = await getPrayerTimes();
-      setPrayerData(data);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "حدث خطأ أثناء تحميل أوقات الصلاة";
-      setError(errorMessage);
-      console.error("Error loading prayer times:", err);
+      // جلب البيانات من API
+      const response = await fetch(
+        "https://api.aladhan.com/v1/timingsByCity?city=Amman&country=Jordan&method=23"
+      );
+      const data = await response.json();
+
+      if (data.code === 200) {
+        const timings = data.data.timings;
+        setPrayers([
+          { name: "Fajr", nameAr: "الفجر", time: timings.Fajr },
+          { name: "Dhuhr", nameAr: "الظهر", time: timings.Dhuhr },
+          { name: "Asr", nameAr: "العصر", time: timings.Asr },
+          { name: "Maghrib", nameAr: "المغرب", time: timings.Maghrib },
+          { name: "Isha", nameAr: "العشاء", time: timings.Isha },
+        ]);
+        setDate(data.data.date.readable);
+      }
+    } catch (error) {
+      console.error("Error:", error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -40,40 +52,14 @@ export default function HomeScreen() {
     loadPrayerTimes();
   }, [loadPrayerTimes]);
 
-  // إعداد التنبيهات بشكل آمن
-  usePrayerNotifications(prayerData?.timings || null);
-
   if (loading) {
     return (
       <ScreenContainer className="items-center justify-center">
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text className="text-muted mt-4">جاري تحميل أوقات الصلاة...</Text>
+        <Text className="text-muted mt-4">جاري التحميل...</Text>
       </ScreenContainer>
     );
   }
-
-  if (!prayerData) {
-    return (
-      <ScreenContainer className="items-center justify-center p-6">
-        <Text className="text-foreground text-lg text-center font-semibold mb-2">
-          عذراً، حدث خطأ
-        </Text>
-        <Text className="text-muted text-center mb-6">
-          {error || "لم نتمكن من تحميل أوقات الصلاة"}
-        </Text>
-        <Text 
-          className="text-primary font-semibold text-center"
-          onPress={onRefresh}
-        >
-          اضغط لإعادة المحاولة
-        </Text>
-      </ScreenContainer>
-    );
-  }
-
-  const prayers = getPrayerTimingsList(prayerData.timings);
-  const nextPrayerInfo = getNextPrayer(prayerData.timings);
-  const currentPrayerInfo = getCurrentPrayer(prayerData.timings);
 
   return (
     <ScreenContainer>
@@ -85,7 +71,6 @@ export default function HomeScreen() {
             refreshing={refreshing}
             onRefresh={onRefresh}
             tintColor={colors.primary}
-            colors={[colors.primary]}
           />
         }
       >
@@ -94,47 +79,36 @@ export default function HomeScreen() {
           <Text className="text-3xl font-bold text-foreground mb-2">
             أوقات الصلاة
           </Text>
-          <Text className="text-lg text-primary font-semibold">
+          <Text className="text-lg text-primary font-semibold mb-2">
             عمان، الأردن
           </Text>
-          <View className="flex-row gap-4 mt-3">
-            <Text className="text-sm text-muted">
-              {prayerData.date.gregorian.day} {prayerData.date.gregorian.month.en} {prayerData.date.gregorian.year}
-            </Text>
-            <Text className="text-sm text-muted">•</Text>
-            <Text className="text-sm text-muted">
-              {prayerData.date.hijri.day} {prayerData.date.hijri.month.ar} {prayerData.date.hijri.year} هـ
-            </Text>
-          </View>
+          <Text className="text-sm text-muted">{date}</Text>
         </View>
 
-        {/* Next Prayer Countdown */}
-        {nextPrayerInfo && (
-          <NextPrayerCountdown nextPrayer={nextPrayerInfo.prayer} />
-        )}
-
-        {/* Prayer Times List */}
-        <View className="mb-4">
-          <Text className="text-lg font-semibold text-foreground mb-3">
-            مواقيت الصلاة
-          </Text>
-          {prayers.map((prayer, index) => (
-            <PrayerCard
+        {/* Prayer Times */}
+        <View>
+          {prayers.map((prayer) => (
+            <View
               key={prayer.name}
-              prayer={prayer}
-              isCurrent={currentPrayerInfo?.index === index}
-              isNext={nextPrayerInfo?.index === index}
-            />
+              className="flex-row items-center justify-between p-4 rounded-lg mb-3 bg-surface"
+            >
+              <Text className="text-lg font-semibold text-foreground">
+                {prayer.nameAr}
+              </Text>
+              <Text className="text-2xl font-bold text-primary">
+                {prayer.time}
+              </Text>
+            </View>
           ))}
         </View>
 
-        {/* Sunrise Time */}
-        <View className="bg-surface rounded-xl p-4 items-center">
-          <Text className="text-muted text-sm mb-1">وقت الشروق</Text>
-          <Text className="text-foreground text-xl font-semibold">
-            {prayerData.timings.Sunrise}
-          </Text>
-        </View>
+        {/* Refresh Button */}
+        <Pressable
+          onPress={onRefresh}
+          className="mt-6 bg-primary rounded-lg p-4 items-center"
+        >
+          <Text className="text-white font-semibold">تحديث</Text>
+        </Pressable>
       </ScrollView>
     </ScreenContainer>
   );
