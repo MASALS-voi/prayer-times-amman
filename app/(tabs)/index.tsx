@@ -1,4 +1,4 @@
-import { ScrollView, Text, View, RefreshControl, ActivityIndicator, Alert } from "react-native";
+import { ScrollView, Text, View, RefreshControl, ActivityIndicator } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { PrayerCard } from "@/components/prayer-card";
@@ -7,59 +7,29 @@ import { getPrayerTimes } from "@/lib/prayer-api";
 import { getPrayerTimingsList, getNextPrayer, getCurrentPrayer } from "@/lib/prayer-utils";
 import type { PrayerData } from "@/types/prayer";
 import { useColors } from "@/hooks/use-colors";
-import {
-  requestNotificationPermissions,
-  schedulePrayerNotifications,
-  shouldRescheduleNotifications,
-} from "@/lib/notifications";
+import { usePrayerNotifications } from "@/hooks/use-prayer-notifications";
 
 export default function HomeScreen() {
   const colors = useColors();
   const [prayerData, setPrayerData] = useState<PrayerData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadPrayerTimes = useCallback(async () => {
     try {
+      setError(null);
       const data = await getPrayerTimes();
       setPrayerData(data);
-
-      // إعداد التنبيهات
-      await setupNotifications(data);
-    } catch (error) {
-      console.error("Error loading prayer times:", error);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "حدث خطأ أثناء تحميل أوقات الصلاة";
+      setError(errorMessage);
+      console.error("Error loading prayer times:", err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
-
-  const setupNotifications = async (data: PrayerData) => {
-    try {
-      // طلب الإذن إذا لم يكن ممنوحاً
-      const hasPermission = await requestNotificationPermissions();
-      
-      if (!hasPermission) {
-        // عرض رسالة للمستخدم
-        Alert.alert(
-          "تنبيهات الصلاة",
-          "يحتاج التطبيق إلى إذن التنبيهات لإرسال تذكير عند دخول وقت كل صلاة.",
-          [
-            { text: "حسناً", style: "default" },
-          ]
-        );
-        return;
-      }
-
-      // التحقق من حاجة التنبيهات للتحديث
-      const shouldReschedule = await shouldRescheduleNotifications();
-      if (shouldReschedule) {
-        await schedulePrayerNotifications(data.timings);
-      }
-    } catch (error) {
-      console.error("Error setting up notifications:", error);
-    }
-  };
 
   useEffect(() => {
     loadPrayerTimes();
@@ -69,6 +39,9 @@ export default function HomeScreen() {
     setRefreshing(true);
     loadPrayerTimes();
   }, [loadPrayerTimes]);
+
+  // إعداد التنبيهات بشكل آمن
+  usePrayerNotifications(prayerData?.timings || null);
 
   if (loading) {
     return (
@@ -82,11 +55,17 @@ export default function HomeScreen() {
   if (!prayerData) {
     return (
       <ScreenContainer className="items-center justify-center p-6">
-        <Text className="text-foreground text-lg text-center">
-          لم نتمكن من تحميل أوقات الصلاة
+        <Text className="text-foreground text-lg text-center font-semibold mb-2">
+          عذراً، حدث خطأ
         </Text>
-        <Text className="text-muted text-center mt-2">
-          يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى
+        <Text className="text-muted text-center mb-6">
+          {error || "لم نتمكن من تحميل أوقات الصلاة"}
+        </Text>
+        <Text 
+          className="text-primary font-semibold text-center"
+          onPress={onRefresh}
+        >
+          اضغط لإعادة المحاولة
         </Text>
       </ScreenContainer>
     );

@@ -4,7 +4,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { PrayerTimings } from "@/types/prayer";
 import { PRAYER_NAMES } from "./prayer-utils";
 
-const NOTIFICATIONS_ENABLED_KEY = "notifications_enabled";
 const NOTIFICATIONS_SCHEDULED_KEY = "notifications_scheduled_date";
 
 // إعداد كيفية عرض التنبيهات
@@ -35,13 +34,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
       finalStatus = status;
     }
 
-    if (finalStatus !== "granted") {
-      console.log("Permission not granted for notifications");
-      return false;
-    }
-
-    await AsyncStorage.setItem(NOTIFICATIONS_ENABLED_KEY, "true");
-    return true;
+    return finalStatus === "granted";
   } catch (error) {
     console.error("Error requesting notification permissions:", error);
     return false;
@@ -115,7 +108,7 @@ async function schedulePrayerNotification(
 }
 
 /**
- * جدولة جميع تنبيهات الصلاة
+ * جدولة جميع تنبيهات الصلاة (بعد التحقق من الإذن)
  */
 export async function schedulePrayerNotifications(
   timings: PrayerTimings
